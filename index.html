@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geometrik Cisimler Oyunu</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --prizma:   #ff7043;
+    --silindir: #29b6f6;
+    --kure:     #66bb6a;
+    --gold:     #ffd600;
+    --c-green:  #2e7d32;
+    --c-red:    #c62828;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap');
+
+  body {
+    font-family: 'Nunito','Segoe UI',sans-serif;
+    background: linear-gradient(180deg,#87ceeb 0%,#daf1ff 55%,#c8e6c9 100%);
+    min-height: 100vh;
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  /* BAŞLIK */
+  #header {
+    text-align: center;
+    padding: 12px 8px 4px;
+    position: relative; z-index: 10;
+  }
+  #header h1 {
+    font-size: clamp(1.1rem,3.5vw,1.9rem);
+    font-weight: 900; color: #1a237e;
+    text-shadow: 2px 2px 0 #fff, 4px 4px 0 var(--gold);
+  }
+  #puan-panel {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin-top: 5px; background: #fff; border-radius: 40px;
+    padding: 5px 18px; box-shadow: 0 3px 12px rgba(0,0,0,.15);
+    font-size: .95rem; font-weight: 800; color: #1a237e;
+    flex-wrap: wrap; justify-content: center;
+  }
+  #puan-panel span { color: #e65100; font-size: 1.1rem; }
+  #progress-bar-wrap {
+    width: 160px; height: 13px;
+    background: rgba(0,0,0,.1); border-radius: 10px; overflow: hidden;
+    display: inline-block; vertical-align: middle;
+  }
+  #progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg,#43a047,#ffd600);
+    border-radius: 10px; transition: width .4s; width: 0%;
+  }
+
+  /* DÜŞEN ALAN arka planı */
+  #oyun-alani {
+    position: relative; width: 100%; height: 270px;
+    pointer-events: none;
+  }
+  .bulut {
+    position: absolute; background: #fff; border-radius: 50px;
+    opacity: .75; animation: bulutSur linear infinite; z-index: 0;
+    pointer-events: none;
+  }
+  .bulut::before,.bulut::after {
+    content:''; position:absolute; background:#fff; border-radius:50%;
+  }
+  .bulut::before { width:55%;height:200%;top:-50%;left:10%; }
+  .bulut::after  { width:40%;height:150%;top:-30%;left:50%; }
+  @keyframes bulutSur { from{transform:translateX(110vw)} to{transform:translateX(-130%)} }
+
+  /* CİSİM */
+  .cisim {
+    position: fixed;
+    width: 86px; height: 86px;
+    cursor: grab; touch-action: none;
+    filter: drop-shadow(3px 5px 6px rgba(0,0,0,.3));
+    z-index: 200;
+  }
+  .cisim.tutuldu {
+    cursor: grabbing;
+    filter: drop-shadow(6px 10px 14px rgba(0,0,0,.45)) brightness(1.08);
+    z-index: 500;
+  }
+  .cisim svg { width: 86px; height: 86px; display: block; }
+  .cisim-adi {
+    position: absolute; bottom: -21px; left: 50%;
+    transform: translateX(-50%);
+    font-size: .68rem; font-weight: 800; color: #1a237e;
+    background: rgba(255,255,255,.92); border-radius: 8px;
+    padding: 1px 6px; white-space: nowrap; pointer-events: none;
+  }
+
+  /* SEPET ALANI — 3 büyük sepet */
+  #sepet-alani {
+    display: flex; justify-content: center;
+    gap: clamp(10px,3vw,30px);
+    padding: 16px 10px 24px;
+    position: relative; z-index: 10;
+  }
+  .sepet {
+    width: clamp(130px,28vw,240px);
+    min-height: 155px; border-radius: 22px; border: 5px dashed;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 6px 8px; transition: transform .15s, filter .15s;
+  }
+  .sepet.uzerinde { transform: scale(1.07); filter: brightness(1.13); }
+  .sepet-label {
+    font-size: clamp(.85rem,2.2vw,1.1rem);
+    font-weight: 900; margin-bottom: 6px; text-align: center;
+  }
+  .sepet-icerik { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+
+  #s-prizma   { border-color:var(--prizma);   background:#fff3e0; }
+  #s-prizma   .sepet-label { color:var(--prizma); }
+  #s-silindir { border-color:var(--silindir); background:#e1f5fe; }
+  #s-silindir .sepet-label { color:#0277bd; }
+  #s-kure     { border-color:var(--kure);     background:#e8f5e9; }
+  #s-kure     .sepet-label { color:#1b5e20; }
+
+  .sepet-mini { width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center; }
+  .sepet-mini svg { width:30px;height:30px; }
+
+  /* GERİ BİLDİRİM */
+  #feedback {
+    position: fixed; top: 46%; left: 50%;
+    transform: translate(-50%,-50%) scale(0);
+    background: #fff; border-radius: 22px;
+    padding: 16px 34px;
+    font-size: clamp(1.1rem,3.5vw,1.8rem);
+    font-weight: 900; text-align: center;
+    box-shadow: 0 8px 40px rgba(0,0,0,.25);
+    z-index: 1000; transition: transform .22s cubic-bezier(.34,1.56,.64,1);
+    pointer-events: none;
+  }
+  #feedback.goster { transform: translate(-50%,-50%) scale(1); }
+  #feedback.dogru  { color:var(--c-green); border:4px solid var(--c-green); }
+  #feedback.yanlis { color:var(--c-red);   border:4px solid var(--c-red); }
+
+  /* OYUN SONU */
+  #oyun-sonu {
+    display:none; position:fixed; inset:0;
+    background:rgba(0,0,0,.55); z-index:2000;
+    align-items:center; justify-content:center;
+  }
+  #oyun-sonu.goster { display:flex; }
+  #oyun-sonu-kart {
+    background:#fff; border-radius:28px; padding:36px 48px;
+    text-align:center; box-shadow:0 12px 60px rgba(0,0,0,.4);
+    animation:popIn .45s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes popIn { from{transform:scale(.3);opacity:0} to{transform:scale(1);opacity:1} }
+  #oyun-sonu-kart h2 { font-size:2rem;font-weight:900;color:#1a237e;margin-bottom:8px; }
+  .yildiz     { font-size:2.6rem; }
+  .puan-final { font-size:3rem;font-weight:900;color:#e65100;margin:8px 0; }
+  #oyun-sonu-kart p { font-size:1.05rem;color:#555;margin-bottom:16px; }
+  #tekrar-btn {
+    background:linear-gradient(135deg,#43a047,#1b5e20);
+    color:#fff;border:none;padding:12px 38px;border-radius:40px;
+    font-size:1.1rem;font-weight:900;cursor:pointer;
+    box-shadow:0 4px 16px rgba(0,0,0,.25);transition:transform .15s;
+  }
+  #tekrar-btn:hover { transform:scale(1.06); }
+</style>
+</head>
+<body>
+
+<!-- BAŞLIK -->
+<div id="header">
+  <h1>🎲 Geometrik Cisimler Oyunu 🎲</h1>
+  <div id="puan-panel">
+    ⭐ Puan: <span id="puan-goster">0</span>
+    &nbsp;|&nbsp;
+    📦 Kalan: <span id="kalan-goster">20</span>
+    <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  </div>
+</div>
+
+<!-- DÜŞEN ALAN arka planı -->
+<div id="oyun-alani">
+  <div class="bulut" style="width:80px;height:26px;top:18%;animation-duration:18s;animation-delay:-4s"></div>
+  <div class="bulut" style="width:110px;height:32px;top:52%;animation-duration:24s;animation-delay:-12s"></div>
+  <div class="bulut" style="width:65px;height:20px;top:72%;animation-duration:14s;animation-delay:-7s"></div>
+</div>
+
+<!-- 3 SEPET -->
+<div id="sepet-alani">
+  <div class="sepet" id="s-prizma" data-tip="prizma">
+    <div class="sepet-label">Prizma Sepeti</div>
+    <div class="sepet-icerik" id="ic-prizma"></div>
+  </div>
+  <div class="sepet" id="s-silindir" data-tip="silindir">
+    <div class="sepet-label">Silindir Sepeti</div>
+    <div class="sepet-icerik" id="ic-silindir"></div>
+  </div>
+  <div class="sepet" id="s-kure" data-tip="kure">
+    <div class="sepet-label">Küre Sepeti</div>
+    <div class="sepet-icerik" id="ic-kure"></div>
+  </div>
+</div>
+
+<div id="feedback"></div>
+
+<div id="oyun-sonu">
+  <div id="oyun-sonu-kart">
+    <div class="yildiz" id="yildiz-goster"></div>
+    <h2>Tebrikler! 🎉</h2>
+    <p>Tüm cisimleri doğru sepete yerleştirdin!</p>
+    <div class="puan-final" id="son-puan"></div>
+    <p id="son-mesaj"></p>
+    <button id="tekrar-btn" onclick="oyunuBaslat()">🔄 Tekrar Oyna</button>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════
+   SVG ÜRETİCİLER
+   Tip: 'prizma' | 'silindir' | 'kure'
+   Prizma = küp + kare prizma + dikdörtgen prizma + üçgen prizma
+══════════════════════════════════════════ */
+function bg(c){ return `<rect width="86" height="86" rx="14" fill="${c}"/>`; }
+function lbl(txt,c){ return `<text x="43" y="81" font-size="8" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" fill="${c}">${txt}</text>`; }
+
+/* ── PRİZMALAR ── */
+
+// Kare Prizma: Buzdolabı
+function svgBuzdolabi(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e3f2fd')}
+    <rect x="20" y="9" width="46" height="64" rx="5" fill="#90caf9" stroke="#1565c0" stroke-width="2"/>
+    <rect x="20" y="9" width="46" height="22" rx="5" fill="#64b5f6" stroke="#1565c0" stroke-width="2"/>
+    <line x1="20" y1="31" x2="66" y2="31" stroke="#1565c0" stroke-width="2"/>
+    <rect x="59" y="14" width="5" height="12" rx="2.5" fill="#1565c0"/>
+    <rect x="59" y="35" width="5" height="16" rx="2.5" fill="#1565c0"/>
+    ${lbl('Buzdolabı','#1565c0')}
+  </svg>`;
+}
+
+// Kare Prizma: Süt Kutusu (düz kapaklı, 3B kare prizma görünümü)
+function svgSutKutusu(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#f1f8e9')}
+    <!-- Ön yüz: kare -->
+    <rect x="14" y="22" width="44" height="52" fill="#fff" stroke="#81c784" stroke-width="2"/>
+    <!-- Üst yüz (perspektif) -->
+    <polygon points="14,22 28,10 72,10 58,22" fill="#c8e6c9" stroke="#388e3c" stroke-width="2"/>
+    <!-- Sağ yan yüz (perspektif) -->
+    <polygon points="58,22 72,10 72,62 58,74" fill="#a5d6a7" stroke="#388e3c" stroke-width="2"/>
+    <!-- Alt kapanış sağ -->
+    <polygon points="14,74 58,74 72,62 28,62" fill="#e8f5e9" stroke="#388e3c" stroke-width="1.5"/>
+    <!-- Yeşil şerit ön yüzde -->
+    <rect x="14" y="36" width="44" height="10" fill="#81c784"/>
+    <!-- Yazılar -->
+    <text x="36" y="32" font-size="9" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" fill="#2e7d32">SÜT</text>
+    <text x="36" y="56" font-size="7.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" fill="#388e3c">1 Lt</text>
+    ${lbl('Süt Kutusu','#2e7d32')}
+  </svg>`;
+}
+
+// Dikdörtgen Prizma: Kitap
+function svgKitap(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff9c4')}
+    <rect x="14" y="11" width="54" height="66" rx="3" fill="#f9a825" stroke="#f57f17" stroke-width="2"/>
+    <rect x="14" y="11" width="10" height="66" rx="3" fill="#e65100"/>
+    <line x1="30" y1="26" x2="62" y2="26" stroke="#fff" stroke-width="2"/>
+    <line x1="30" y1="34" x2="62" y2="34" stroke="#fff" stroke-width="2"/>
+    <line x1="30" y1="42" x2="62" y2="42" stroke="#fff" stroke-width="2"/>
+    <line x1="30" y1="50" x2="56" y2="50" stroke="#fff" stroke-width="2"/>
+    ${lbl('Kitap','#e65100')}
+  </svg>`;
+}
+
+// Dikdörtgen Prizma: Klasör
+function svgKlasor(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e8eaf6')}
+    <rect x="10" y="20" width="66" height="52" rx="4" fill="#5c6bc0" stroke="#283593" stroke-width="2"/>
+    <rect x="10" y="28" width="66" height="44" rx="4" fill="#7986cb" stroke="#283593" stroke-width="2"/>
+    <rect x="10" y="20" width="24" height="10" rx="3" fill="#7986cb" stroke="#283593" stroke-width="2"/>
+    <line x1="20" y1="42" x2="68" y2="42" stroke="#fff" stroke-width="1.5" opacity=".7"/>
+    <line x1="20" y1="50" x2="68" y2="50" stroke="#fff" stroke-width="1.5" opacity=".7"/>
+    <line x1="20" y1="58" x2="58" y2="58" stroke="#fff" stroke-width="1.5" opacity=".7"/>
+    ${lbl('Klasör','#283593')}
+  </svg>`;
+}
+
+// Dikdörtgen Prizma: Silgi
+function svgSilgi(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fce4ec')}
+    <rect x="10" y="28" width="66" height="28" rx="5" fill="#f48fb1" stroke="#c2185b" stroke-width="2"/>
+    <rect x="10" y="28" width="17" height="28" rx="5" fill="#90caf9" stroke="#1565c0" stroke-width="2"/>
+    <rect x="10" y="50" width="66" height="6" rx="0" fill="#f8bbd0" opacity=".6"/>
+    ${lbl('Silgi','#c2185b')}
+  </svg>`;
+}
+
+// Dikdörtgen Prizma: Lego
+function svgLego(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff3e0')}
+    <rect x="10" y="34" width="66" height="36" rx="4" fill="#ef5350" stroke="#b71c1c" stroke-width="2"/>
+    <ellipse cx="28" cy="33" rx="11" ry="7" fill="#ef5350" stroke="#b71c1c" stroke-width="2"/>
+    <ellipse cx="58" cy="33" rx="11" ry="7" fill="#ef5350" stroke="#b71c1c" stroke-width="2"/>
+    <line x1="10" y1="62" x2="76" y2="62" stroke="#b71c1c" stroke-width="1.5" opacity=".5"/>
+    ${lbl('Lego','#b71c1c')}
+  </svg>`;
+}
+
+// Dikdörtgen Prizma: Akvaryum
+function svgAkvaryum(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e0f7fa')}
+    <rect x="10" y="16" width="66" height="56" rx="5" fill="#80deea" stroke="#006064" stroke-width="3" opacity=".7"/>
+    <rect x="10" y="16" width="66" height="56" rx="5" fill="none" stroke="#006064" stroke-width="3"/>
+    <ellipse cx="30" cy="38" rx="10" ry="7" fill="#ff7043"/>
+    <polygon points="20,38 14,32 14,44" fill="#ff7043"/>
+    <circle cx="35" cy="36" r="2" fill="#fff"/>
+    <ellipse cx="58" cy="50" rx="8" ry="5" fill="#ffee58"/>
+    <polygon points="50,50 44,45 44,55" fill="#ffee58"/>
+    <circle cx="44" cy="22" r="2.5" fill="none" stroke="#006064" stroke-width="1.5"/>
+    <circle cx="52" cy="18" r="1.8" fill="none" stroke="#006064" stroke-width="1.2"/>
+    ${lbl('Akvaryum','#006064')}
+  </svg>`;
+}
+
+// Üçgen Prizma: Çadır
+// Üçgen prizma: önde üçgen yüz, sağda dikdörtgen yan yüz, üstte eğik dikdörtgen yüz
+function svgCadir(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e8f5e9')}
+    <!-- Sağ dikdörtgen yan yüz (perspektif) -->
+    <polygon points="50,12 68,22 68,72 50,72" fill="#a5d6a7" stroke="#2e7d32" stroke-width="2"/>
+    <!-- Üst eğik yüz (çatı) -->
+    <polygon points="18,72 50,72 68,22 36,12" fill="#c8e6c9" stroke="#2e7d32" stroke-width="2"/>
+    <!-- Öndeki üçgen yüz -->
+    <polygon points="18,72 36,12 50,72" fill="#66bb6a" stroke="#2e7d32" stroke-width="2"/>
+    <!-- Giriş kapısı -->
+    <polygon points="28,72 42,72 38,52 32,52" fill="#1b5e20" opacity=".7"/>
+    <!-- Zemin -->
+    <line x1="18" y1="72" x2="68" y2="72" stroke="#2e7d32" stroke-width="2.5"/>
+    ${lbl('Çadır','#2e7d32')}
+  </svg>`;
+}
+
+// Üçgen Prizma: Toblerone
+function svgToblerone(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff8e1')}
+    <polygon points="43,7 80,70 6,70" fill="#d7b07a" stroke="#795548" stroke-width="2"/>
+    <polygon points="6,70 43,7 43,70" fill="#a1704a" stroke="#795548" stroke-width="2"/>
+    <polygon points="43,22 52,38 34,38" fill="#c62828" opacity=".85"/>
+    <text x="43" y="60" font-size="6.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" fill="#fff8e1" opacity=".8">TOBLERONE</text>
+    ${lbl('Toblerone','#795548')}
+  </svg>`;
+}
+
+// Küp: Rubik Küpü — tüm üç görünen yüz renkli
+function svgRubik(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#f3e5f5')}
+    <!-- Ön yüz zemini -->
+    <rect x="8" y="26" width="42" height="42" fill="#fff" stroke="#333" stroke-width="2"/>
+    <!-- Üst yüz zemini -->
+    <polygon points="8,26 24,12 66,12 50,26" fill="#f0f0f0" stroke="#333" stroke-width="2"/>
+    <!-- Sağ yüz zemini -->
+    <polygon points="50,26 66,12 66,54 50,68" fill="#ddd" stroke="#333" stroke-width="2"/>
+
+    <!-- Ön yüz: 3x3 renkli kareler -->
+    <rect x="9"  y="27" width="13" height="13" rx="1.5" fill="#ef5350"/>
+    <rect x="23" y="27" width="13" height="13" rx="1.5" fill="#fff176"/>
+    <rect x="37" y="27" width="12" height="13" rx="1.5" fill="#66bb6a"/>
+    <rect x="9"  y="41" width="13" height="13" rx="1.5" fill="#42a5f5"/>
+    <rect x="23" y="41" width="13" height="13" rx="1.5" fill="#ef5350"/>
+    <rect x="37" y="41" width="12" height="13" rx="1.5" fill="#fff176"/>
+    <rect x="9"  y="55" width="13" height="12" rx="1.5" fill="#ff7043"/>
+    <rect x="23" y="55" width="13" height="12" rx="1.5" fill="#66bb6a"/>
+    <rect x="37" y="55" width="12" height="12" rx="1.5" fill="#42a5f5"/>
+
+    <!-- Üst yüz: 3x3 renkli paralel yamuklar -->
+    <polygon points="9,25 14,19 27,19 22,25" fill="#ef5350"/>
+    <polygon points="22,25 27,19 40,19 35,25" fill="#fff176"/>
+    <polygon points="35,25 40,19 53,19 48,25" fill="#66bb6a"/>
+    <polygon points="14,19 18,13 31,13 27,19" fill="#42a5f5"/>
+    <polygon points="27,19 31,13 44,13 40,19" fill="#ff7043"/>
+    <polygon points="40,19 44,13 57,13 53,19" fill="#fff176"/>
+
+    <!-- Sağ yüz: 3x3 renkli paralel yamuklar -->
+    <polygon points="51,27 65,13 65,25 51,39" fill="#66bb6a"/>
+    <polygon points="51,39 65,25 65,37 51,53" fill="#42a5f5"/>
+    <polygon points="51,53 65,37 65,53 51,67" fill="#ef5350"/>
+
+    ${lbl('Rubik Küpü','#6a1b9a')}
+  </svg>`;
+}
+
+// Küp: Zar — tüm üç görünen yüzde noktalar var
+function svgZar(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fce4ec')}
+    <!-- Yüzey zeminleri -->
+    <rect x="8" y="26" width="42" height="42" rx="5" fill="#fff" stroke="#333" stroke-width="2"/>
+    <polygon points="8,26 24,12 66,12 50,26" fill="#f5f5f5" stroke="#333" stroke-width="2"/>
+    <polygon points="50,26 66,12 66,54 50,68" fill="#e8e8e8" stroke="#333" stroke-width="2"/>
+
+    <!-- Ön yüz: 6 nokta -->
+    <circle cx="20" cy="36" r="4" fill="#c62828"/>
+    <circle cx="36" cy="36" r="4" fill="#c62828"/>
+    <circle cx="20" cy="47" r="4" fill="#c62828"/>
+    <circle cx="36" cy="47" r="4" fill="#c62828"/>
+    <circle cx="20" cy="58" r="4" fill="#c62828"/>
+    <circle cx="36" cy="58" r="4" fill="#c62828"/>
+
+    <!-- Üst yüz: 1 nokta (1 yüzü) — perspektifli orta -->
+    <circle cx="34" cy="19" r="3.5" fill="#c62828"/>
+
+    <!-- Sağ yüz: 5 nokta (5 yüzü) — perspektife uygun -->
+    <circle cx="54" cy="30" r="3" fill="#c62828"/>
+    <circle cx="62" cy="30" r="3" fill="#c62828"/>
+    <circle cx="58" cy="41" r="3" fill="#c62828"/>
+    <circle cx="54" cy="52" r="3" fill="#c62828"/>
+    <circle cx="62" cy="52" r="3" fill="#c62828"/>
+
+    ${lbl('Zar','#c62828')}
+  </svg>`;
+}
+
+/* ── SİLİNDİRLER ── */
+
+function svgPil(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff9c4')}
+    <rect x="26" y="16" width="34" height="56" fill="#616161" stroke="#212121" stroke-width="2"/>
+    <ellipse cx="43" cy="16" rx="17" ry="5" fill="#9e9e9e" stroke="#212121" stroke-width="2"/>
+    <ellipse cx="43" cy="72" rx="17" ry="5" fill="#9e9e9e" stroke="#212121" stroke-width="2"/>
+    <rect x="37" y="10" width="12" height="8" rx="2" fill="#ffd600"/>
+    <rect x="26" y="30" width="34" height="22" fill="#ffd600"/>
+    <text x="43" y="46" font-size="11" text-anchor="middle" font-family="Arial" font-weight="900" fill="#212121">AA</text>
+    ${lbl('Pil','#212121')}
+  </svg>`;
+}
+
+function svgKonserve(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e0f7fa')}
+    <rect x="20" y="16" width="46" height="56" fill="#ef9a9a" stroke="#c62828" stroke-width="2"/>
+    <ellipse cx="43" cy="16" rx="23" ry="7" fill="#ef9a9a" stroke="#c62828" stroke-width="2"/>
+    <ellipse cx="43" cy="72" rx="23" ry="7" fill="#c62828" stroke="#b71c1c" stroke-width="2"/>
+    <rect x="20" y="28" width="46" height="26" fill="#fff"/>
+    <text x="43" y="45" font-size="7.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" fill="#c62828">KONSERVE</text>
+    ${lbl('Konserve','#c62828')}
+  </svg>`;
+}
+
+function svgFici(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff3e0')}
+    <rect x="18" y="14" width="50" height="60" fill="#8d6e63" stroke="#4e342e" stroke-width="2"/>
+    <ellipse cx="43" cy="14" rx="25" ry="8" fill="#a1887f" stroke="#4e342e" stroke-width="2"/>
+    <ellipse cx="43" cy="74" rx="25" ry="8" fill="#6d4c41" stroke="#4e342e" stroke-width="2"/>
+    <ellipse cx="43" cy="26" rx="25" ry="5" fill="none" stroke="#607d8b" stroke-width="3"/>
+    <ellipse cx="43" cy="62" rx="25" ry="5" fill="none" stroke="#607d8b" stroke-width="3"/>
+    <path d="M26,44 Q34,40 43,44 Q52,48 60,44" fill="none" stroke="#64b5f6" stroke-width="2.5"/>
+    ${lbl('Fıçı','#4e342e')}
+  </svg>`;
+}
+
+function svgKalemlik(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#f3e5f5')}
+    <rect x="22" y="22" width="42" height="52" fill="#ce93d8" stroke="#6a1b9a" stroke-width="2"/>
+    <ellipse cx="43" cy="22" rx="21" ry="7" fill="#ba68c8" stroke="#6a1b9a" stroke-width="2"/>
+    <ellipse cx="43" cy="74" rx="21" ry="7" fill="#9c27b0" stroke="#6a1b9a" stroke-width="2"/>
+    <line x1="43" y1="15" x2="43" y2="74" stroke="#f9a825" stroke-width="3"/>
+    <circle cx="43" cy="22" r="4" fill="#f9a825"/>
+    <line x1="32" y1="9"  x2="32" y2="24" stroke="#ef5350" stroke-width="4" stroke-linecap="round"/>
+    <line x1="43" y1="7"  x2="43" y2="24" stroke="#ffd600" stroke-width="4" stroke-linecap="round"/>
+    <line x1="54" y1="10" x2="54" y2="24" stroke="#42a5f5" stroke-width="4" stroke-linecap="round"/>
+    ${lbl('Kalemlik','#6a1b9a')}
+  </svg>`;
+}
+
+function svgKagitHavlu(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e8f5e9')}
+    <rect x="22" y="12" width="42" height="62" fill="#f5f5f5" stroke="#9e9e9e" stroke-width="2"/>
+    <ellipse cx="43" cy="12" rx="21" ry="7" fill="#eeeeee" stroke="#9e9e9e" stroke-width="2"/>
+    <ellipse cx="43" cy="74" rx="21" ry="7" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="2"/>
+    <ellipse cx="43" cy="12" rx="8" ry="3" fill="#bdbdbd"/>
+    <line x1="22" y1="26" x2="64" y2="26" stroke="#e0e0e0" stroke-width="1.5"/>
+    <line x1="22" y1="40" x2="64" y2="40" stroke="#e0e0e0" stroke-width="1.5"/>
+    <line x1="22" y1="54" x2="64" y2="54" stroke="#e0e0e0" stroke-width="1.5"/>
+    ${lbl('Kâğıt Havlu','#616161')}
+  </svg>`;
+}
+
+function svgCola(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#ffebee')}
+    <rect x="24" y="14" width="38" height="58" rx="6" fill="#c62828" stroke="#b71c1c" stroke-width="2"/>
+    <ellipse cx="43" cy="14" rx="19" ry="6" fill="#ef9a9a" stroke="#b71c1c" stroke-width="2"/>
+    <rect x="30" y="7" width="26" height="9" rx="3" fill="#9e9e9e" stroke="#757575" stroke-width="1.5"/>
+    <ellipse cx="43" cy="72" rx="19" ry="6" fill="#b71c1c" stroke="#880e00" stroke-width="2"/>
+    <path d="M26,42 Q35,34 43,42 Q51,50 62,42" fill="none" stroke="#fff" stroke-width="2.5"/>
+    <text x="43" y="36" font-size="9" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" fill="#fff">COLA</text>
+    ${lbl('Kola Kutusu','#c62828')}
+  </svg>`;
+}
+
+/* ── KÜRELER ── */
+
+function svgBasketbol(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff3e0')}
+    <circle cx="43" cy="43" r="30" fill="#ff7043" stroke="#bf360c" stroke-width="2"/>
+    <path d="M43,13 Q53,28 53,43 Q53,58 43,73" fill="none" stroke="#1a1a1a" stroke-width="2"/>
+    <path d="M43,13 Q33,28 33,43 Q33,58 43,73" fill="none" stroke="#1a1a1a" stroke-width="2"/>
+    <path d="M13,43 Q28,33 43,33 Q58,33 73,43" fill="none" stroke="#1a1a1a" stroke-width="2"/>
+    ${lbl('Basketbol Topu','#bf360c')}
+  </svg>`;
+}
+
+function svgTenis(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#f9fbe7')}
+    <circle cx="43" cy="43" r="30" fill="#cddc39" stroke="#827717" stroke-width="2"/>
+    <path d="M15,32 Q30,43 15,54" fill="none" stroke="#fff" stroke-width="4"/>
+    <path d="M71,32 Q56,43 71,54" fill="none" stroke="#fff" stroke-width="4"/>
+    ${lbl('Tenis Topu','#827717')}
+  </svg>`;
+}
+
+function svgPortakal(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#fff8e1')}
+    <circle cx="43" cy="46" r="29" fill="#ff9800" stroke="#e65100" stroke-width="2"/>
+    <path d="M43,17 Q52,31 52,46 Q52,61 43,75" fill="none" stroke="#f57c00" stroke-width="1.5" opacity=".6"/>
+    <path d="M43,17 Q34,31 34,46 Q34,61 43,75" fill="none" stroke="#f57c00" stroke-width="1.5" opacity=".6"/>
+    <path d="M43,17 Q50,7 44,4 Q38,2 43,11" fill="#66bb6a" stroke="#388e3c" stroke-width="1"/>
+    <circle cx="32" cy="32" r="7" fill="#fff" opacity=".25"/>
+    ${lbl('Portakal','#e65100')}
+  </svg>`;
+}
+
+function svgFutbolTopu(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#f5f5f5')}
+    <circle cx="43" cy="43" r="30" fill="#fff" stroke="#212121" stroke-width="2"/>
+    <!-- Merkez beşgen -->
+    <polygon points="43,29 53,36 49,48 37,48 33,36" fill="#212121"/>
+    <!-- Çevre beşgenler -->
+    <polygon points="43,13 50,18 47,27 39,27 36,18" fill="#212121"/>
+    <polygon points="62,24 68,33 63,40 54,37 53,28" fill="#212121"/>
+    <polygon points="66,50 66,61 57,65 52,57 57,49" fill="#212121"/>
+    <polygon points="43,67 36,74 27,69 30,59 40,58" fill="#212121"/>
+    <polygon points="20,50 15,61 24,67 33,62 30,51" fill="#212121"/>
+    <polygon points="14,32 20,24 30,27 29,37 19,40" fill="#212121"/>
+    ${lbl('Futbol Topu','#212121')}
+  </svg>`;
+}
+
+function svgDunya(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e3f2fd')}
+    <circle cx="43" cy="43" r="30" fill="#42a5f5" stroke="#1565c0" stroke-width="2"/>
+    <path d="M28,28 Q34,24 40,28 Q38,36 32,36 Z" fill="#66bb6a"/>
+    <path d="M44,26 Q54,22 58,30 Q60,38 52,40 Q46,38 44,32 Z" fill="#66bb6a"/>
+    <path d="M32,44 Q40,40 46,46 Q44,56 36,56 Q28,54 32,44 Z" fill="#66bb6a"/>
+    <path d="M52,46 Q58,44 62,50 Q60,58 54,56 Z" fill="#66bb6a"/>
+    <ellipse cx="43" cy="43" rx="30" ry="9" fill="none" stroke="#fff" stroke-width="1" opacity=".35" stroke-dasharray="3 3"/>
+    ${lbl('Dünya Küresi','#1565c0')}
+  </svg>`;
+}
+
+function svgHavuzTopu(){
+  return`<svg viewBox="0 0 86 86" xmlns="http://www.w3.org/2000/svg">
+    ${bg('#e0f7fa')}
+    <circle cx="43" cy="43" r="30" fill="#fff" stroke="#0097a7" stroke-width="2"/>
+    <path d="M43,43 L43,13 A30,30 0 0,1 69,58 Z" fill="#ef5350"/>
+    <path d="M43,43 L69,58 A30,30 0 0,1 26,70 Z" fill="#ffd600"/>
+    <path d="M43,43 L26,70 A30,30 0 0,1 17,28 Z" fill="#42a5f5"/>
+    <path d="M43,43 L17,28 A30,30 0 0,1 43,13 Z" fill="#66bb6a"/>
+    <circle cx="43" cy="43" r="30" fill="none" stroke="#0097a7" stroke-width="2"/>
+    <circle cx="32" cy="30" r="8" fill="#fff" opacity=".3"/>
+    ${lbl('Havuz Topu','#006064')}
+  </svg>`;
+}
+
+/* ══════════════════════════════════════════
+   20 CİSİM
+   tip: 'prizma' → Prizma Sepeti
+        'silindir' → Silindir Sepeti
+        'kure' → Küre Sepeti
+   (Küp, üçgen prizma, kare prizma, dik. prizma → hepsi 'prizma')
+══════════════════════════════════════════ */
+const SABLONLAR = [
+  /* PRİZMA — kare prizma */
+  {id:'kp1', ad:'Buzdolabı',      tip:'prizma', svg:svgBuzdolabi()},
+  {id:'kp2', ad:'Süt Kutusu',     tip:'prizma', svg:svgSutKutusu()},
+  /* PRİZMA — dikdörtgen prizma */
+  {id:'dp1', ad:'Kitap',          tip:'prizma', svg:svgKitap()},
+  {id:'dp2', ad:'Klasör',         tip:'prizma', svg:svgKlasor()},
+  {id:'dp3', ad:'Silgi',          tip:'prizma', svg:svgSilgi()},
+  {id:'dp4', ad:'Lego',           tip:'prizma', svg:svgLego()},
+  {id:'dp5', ad:'Akvaryum',       tip:'prizma', svg:svgAkvaryum()},
+  /* PRİZMA — üçgen prizma */
+  {id:'up1', ad:'Çadır',          tip:'prizma', svg:svgCadir()},
+  {id:'up2', ad:'Toblerone',      tip:'prizma', svg:svgToblerone()},
+  /* PRİZMA — küp */
+  {id:'ku1', ad:'Rubik Küpü',     tip:'prizma', svg:svgRubik()},
+  {id:'ku2', ad:'Zar',            tip:'prizma', svg:svgZar()},
+  /* SİLİNDİR */
+  {id:'si1', ad:'Pil',            tip:'silindir', svg:svgPil()},
+  {id:'si2', ad:'Konserve',       tip:'silindir', svg:svgKonserve()},
+  {id:'si3', ad:'Fıçı',           tip:'silindir', svg:svgFici()},
+  {id:'si4', ad:'Kalemlik',       tip:'silindir', svg:svgKalemlik()},
+  {id:'si5', ad:'Kâğıt Havlu',    tip:'silindir', svg:svgKagitHavlu()},
+  {id:'si6', ad:'Kola Kutusu',    tip:'silindir', svg:svgCola()},
+  /* KÜRE */
+  {id:'kr1', ad:'Basketbol Topu', tip:'kure', svg:svgBasketbol()},
+  {id:'kr2', ad:'Tenis Topu',     tip:'kure', svg:svgTenis()},
+  {id:'kr3', ad:'Portakal',       tip:'kure', svg:svgPortakal()},
+  {id:'kr4', ad:'Futbol Topu',    tip:'kure', svg:svgFutbolTopu()},
+  {id:'kr5', ad:'Dünya Küresi',   tip:'kure', svg:svgDunya()},
+  {id:'kr6', ad:'Havuz Topu',     tip:'kure', svg:svgHavuzTopu()},
+];
+/* Toplam 23 nesne var; her oyunda 20 seçilir */
+
+/* ══════════════════════════════════════
+   OYUN MOTORU
+══════════════════════════════════════ */
+const TOPLAM = 20;
+let puan=0, kalanSayi=TOPLAM;
+let kuyruk=[], ekrandakiler=[], suruklenen=null, feedTimer;
+
+function karistir(a){ const b=[...a]; for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];} return b; }
+
+function guncellePanel(){
+  document.getElementById('puan-goster').textContent  = puan;
+  document.getElementById('kalan-goster').textContent = kalanSayi;
+  document.getElementById('progress-bar').style.width = ((TOPLAM-kalanSayi)/TOPLAM*100)+'%';
+}
+
+function gosterfb(mesaj,tip){
+  const fb=document.getElementById('feedback');
+  fb.textContent=mesaj; fb.className='goster '+tip;
+  clearTimeout(feedTimer);
+  feedTimer=setTimeout(()=>fb.className='',1700);
+}
+
+function alkisSesi(){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [523,659,784,1047].forEach((hz,i)=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.frequency.value=hz;o.type='sine';
+      g.gain.setValueAtTime(0.18,ctx.currentTime+i*.12);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+i*.12+.25);
+      o.start(ctx.currentTime+i*.12);o.stop(ctx.currentTime+i*.12+.25);
+    });
+  }catch(e){}
+}
+
+function cisimOlustur(sablon){
+  const el=document.createElement('div');
+  el.className='cisim';
+  el.dataset.tip=sablon.tip;
+  el.innerHTML=sablon.svg+`<div class="cisim-adi">${sablon.ad}</div>`;
+  const x=16+Math.random()*(window.innerWidth-120);
+  let y=-110;
+  el.style.left=x+'px'; el.style.top=y+'px';
+  document.body.appendChild(el);
+  const vy=1.0+Math.random()*.7;
+  const kayit={el,sablon,x,y,vy,aktif:true,animId:null};
+  ekrandakiler.push(kayit);
+  function kare(){
+    if(!kayit.aktif)return;
+    if(suruklenen&&suruklenen.kayit===kayit){kayit.animId=requestAnimationFrame(kare);return;}
+    kayit.y+=vy;
+    const sinir=window.innerHeight-document.getElementById('sepet-alani').offsetHeight-10;
+    if(kayit.y>sinir){kayit.y=-110;kayit.x=16+Math.random()*(window.innerWidth-120);el.style.left=kayit.x+'px';}
+    el.style.top=kayit.y+'px';
+    kayit.animId=requestAnimationFrame(kare);
+  }
+  kayit.animId=requestAnimationFrame(kare);
+
+  function dragBasla(e){
+    e.preventDefault();
+    const cx=e.touches?e.touches[0].clientX:e.clientX;
+    const cy=e.touches?e.touches[0].clientY:e.clientY;
+    const r=el.getBoundingClientRect();
+    el.classList.add('tutuldu');
+    suruklenen={kayit,offX:cx-r.left,offY:cy-r.top};
+    document.addEventListener('mousemove',dragHareket,{passive:false});
+    document.addEventListener('touchmove',dragHareket,{passive:false});
+    document.addEventListener('mouseup',dragBirak);
+    document.addEventListener('touchend',dragBirak);
+  }
+  el.addEventListener('mousedown',dragBasla);
+  el.addEventListener('touchstart',dragBasla,{passive:false});
+  return kayit;
+}
+
+function dragHareket(e){
+  if(!suruklenen)return;
+  e.preventDefault();
+  const cx=e.touches?e.touches[0].clientX:e.clientX;
+  const cy=e.touches?e.touches[0].clientY:e.clientY;
+  const el=suruklenen.kayit.el;
+  el.style.left=(cx-suruklenen.offX)+'px';
+  el.style.top=(cy-suruklenen.offY)+'px';
+  document.querySelectorAll('.sepet').forEach(s=>s.classList.remove('uzerinde'));
+  el.style.pointerEvents='none';
+  const under=document.elementFromPoint(cx,cy);
+  el.style.pointerEvents='';
+  const sepet=under&&under.closest('.sepet');
+  if(sepet)sepet.classList.add('uzerinde');
+}
+
+function dragBirak(e){
+  if(!suruklenen)return;
+  document.removeEventListener('mousemove',dragHareket);
+  document.removeEventListener('touchmove',dragHareket);
+  document.removeEventListener('mouseup',dragBirak);
+  document.removeEventListener('touchend',dragBirak);
+  const cx=e.changedTouches?e.changedTouches[0].clientX:e.clientX;
+  const cy=e.changedTouches?e.changedTouches[0].clientY:e.clientY;
+  document.querySelectorAll('.sepet').forEach(s=>s.classList.remove('uzerinde'));
+  const el=suruklenen.kayit.el;
+  const kayit=suruklenen.kayit;
+  suruklenen=null;
+  el.classList.remove('tutuldu');
+  el.style.pointerEvents='none';
+  const under=document.elementFromPoint(cx,cy);
+  el.style.pointerEvents='';
+  const sepet=under&&under.closest('.sepet');
+  if(sepet){
+    if(sepet.dataset.tip===el.dataset.tip) dogruYerlestir(kayit,sepet);
+    else yanlisYerlestir(kayit);
+  }
+}
+
+function dogruYerlestir(kayit,sepet){
+  kayit.aktif=false; cancelAnimationFrame(kayit.animId);
+  puan+=5; kalanSayi--; guncellePanel();
+  const mini=document.createElement('div');
+  mini.className='sepet-mini';
+  mini.innerHTML=kayit.el.querySelector('svg').outerHTML;
+  sepet.querySelector('.sepet-icerik').appendChild(mini);
+  kayit.el.remove();
+  ekrandakiler=ekrandakiler.filter(k=>k!==kayit);
+  const ms=['🎉 Harika!','✅ Doğru sepet!','👏 Süpersin!','🌟 Aferin!','💯 Bravo!'];
+  gosterfb(ms[Math.floor(Math.random()*ms.length)],'dogru');
+  alkisSesi();
+  if(kalanSayi===0) setTimeout(oyunBitti,1200);
+  else setTimeout(yeniCisimGonder,500);
+}
+
+function yanlisYerlestir(kayit){
+  const ms=['🤔 Tekrar düşünelim!','❌ Yanlış sepet!','💪 Bir daha dene!','🔁 Tekrar bak!'];
+  gosterfb(ms[Math.floor(Math.random()*ms.length)],'yanlis');
+}
+
+function yeniCisimGonder(){
+  if(kuyruk.length===0)return;
+  cisimOlustur(kuyruk.shift());
+}
+
+function oyunBitti(){
+  document.getElementById('son-puan').textContent=puan+' / 100 puan';
+  let y='⭐',m='İyi çalışma!';
+  if(puan>=90){y='⭐⭐⭐';m='Mükemmel! Sen bir şampiyon!';}
+  else if(puan>=70){y='⭐⭐';m='Çok iyi! Devam et!';}
+  document.getElementById('yildiz-goster').textContent=y;
+  document.getElementById('son-mesaj').textContent=m;
+  document.getElementById('oyun-sonu').classList.add('goster');
+}
+
+function oyunuBaslat(){
+  ekrandakiler.forEach(k=>{k.aktif=false;cancelAnimationFrame(k.animId);k.el.remove();});
+  ekrandakiler=[]; suruklenen=null;
+  puan=0; kalanSayi=TOPLAM; guncellePanel();
+  ['ic-prizma','ic-silindir','ic-kure'].forEach(id=>document.getElementById(id).innerHTML='');
+  document.getElementById('oyun-sonu').classList.remove('goster');
+  kuyruk=karistir([...SABLONLAR]).slice(0,TOPLAM);
+  kuyruk.splice(0,4).forEach((s,i)=>setTimeout(()=>cisimOlustur(s),i*280));
+}
+
+window.addEventListener('load',oyunuBaslat);
+</script>
+</body>
+</html>
